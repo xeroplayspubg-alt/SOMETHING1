@@ -1,0 +1,24 @@
+
+{
+  "name": "study-circle",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@google/genai": "^0.1.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "tailwindcss": "^3.4.1",
+    "typescript": "^5.0.0"
+  },
+  "scripts": {
+    "dev": "echo 'Run a local dev server pointing to index.html. You may need to compile TSX to JS first. See README.'",
+    "build": "echo 'This would be your production build script.'",
+    "start": "echo 'See README.md for instructions on how to run this project.'",
+    "test": "echo 'No tests configured yet.'",
+    "lint": "echo 'No linter configured yet.'"
+  }
+}

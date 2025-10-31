@@ -1,0 +1,5 @@
+{
+  "name": "StudyCircle",
+  "description": "A comprehensive web application designed to enhance study sessions with AI-powered tools, including a study buddy chatbot, flashcard generation, a Pomodoro timer, and collaborative study circles.",
+  "requestFramePermissions": []
+}
