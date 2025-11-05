@@ -1,14 +1,11 @@
 import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
-import type { View, Task } from './types';
-import { currentUser, mockTasks } from './constants';
-import { isMockMode } from './services/geminiService';
-import { presenceService } from './services/presenceService';
+import type { View, Task } from './types'; // Assuming View and Task are defined here
+import { currentUser, mockTasks } from './constants'; // Assuming these are defined here
+import { isMockMode } from './services/geminiService'; // Assuming this is defined
+import { presenceService } from './services/presenceService'; // Assuming this is defined
 
-import Sidebar from './components/Sidebar';
-import Header from './components/Header';
+import NavigationBar from './components/NavigationBar';
 import BottomNavBar from './components/BottomNavBar';
-import ProfileModal from './components/ProfileModal';
-import CommandPalette from './components/CommandPalette';
 
 // Lazy load heavy components
 const Dashboard = lazy(() => import('./components/Dashboard'));
@@ -17,13 +14,13 @@ const PomodoroTimer = lazy(() => import('./components/PomodoroTimer'));
 const AIStudyBuddy = lazy(() => import('./components/AIStudyBuddy'));
 const AIFlashcardGenerator = lazy(() => import('./components/AIFlashcardGenerator'));
 const CircleChat = lazy(() => import('./components/CircleChat'));
-
+const StudyFlowManager = lazy(() => import('./components/StudyFlowView')); // <--- LAZY LOAD StudyFlowManager
 
 const App: React.FC = () => {
     const [view, setView] = useState<View>('dashboard');
     const [activeCircleId, setActiveCircleId] = useState<string | null>(null);
-    const [isProfileModalOpen, setProfileModalOpen] = useState(false);
-    const [isCommandPaletteOpen, setCommandPaletteOpen] = useState(false);
+    const [_isProfileModalOpen, _setProfileModalOpen] = useState(false);
+    const [_isCommandPaletteOpen, _setCommandPaletteOpen] = useState(false);
     const [tasks, setTasks] = useState<Task[]>(mockTasks);
     
     // Ctrl+K to open Command Palette
@@ -31,14 +28,14 @@ const App: React.FC = () => {
         const handleKeyDown = (event: KeyboardEvent) => {
             if ((event.metaKey || event.ctrlKey) && event.key === 'k') {
                 event.preventDefault();
-                setCommandPaletteOpen(true);
+                _setCommandPaletteOpen(true);
             }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, []);
 
-    // Set user as online when the app loads and offline on close
+    // Presence service logic
     useEffect(() => {
         presenceService.updatePresence(currentUser.id, {
             name: currentUser.name,
@@ -65,7 +62,6 @@ const App: React.FC = () => {
     
     const handleSelectCircle = useCallback((circleId: string) => {
         setActiveCircleId(circleId);
-        // We don't change the main 'view' so the sidebar/bottomnav remains on 'circles'
     }, []);
 
     const handleBackToCircles = useCallback(() => {
@@ -80,6 +76,17 @@ const App: React.FC = () => {
         );
     };
 
+    // Handlers required by Dashboard props
+    const handleAddTask = () => {
+        // Minimal stub: add a simple new task placeholder
+        setTasks(prev => [...prev, { id: `t_${Date.now()}`, title: 'New Task', completed: false }]);
+    };
+
+    const handleStartPomodoro = () => {
+        // Navigate to pomodoro view as a default start action
+        navigateTo('pomodoro');
+    };
+
     const renderView = () => {
         if (activeCircleId) {
             return <CircleChat circleId={activeCircleId} onBack={handleBackToCircles} user={currentUser} />;
@@ -91,6 +98,8 @@ const App: React.FC = () => {
                             tasks={tasks} 
                             onSelectCircle={handleSelectCircle}
                             onToggleTask={toggleTask}
+                            onAddTask={handleAddTask}
+                            onStartPomodoro={handleStartPomodoro}
                         />;
             case 'circles':
                 return <CirclesView onSelectCircle={handleSelectCircle} />;
@@ -100,12 +109,16 @@ const App: React.FC = () => {
                 return <AIStudyBuddy />;
             case 'flashcards':
                 return <AIFlashcardGenerator />;
+            case 'study-flows': // <--- NEW CASE FOR STUDY FLOWS
+                return <StudyFlowManager />;
             default:
                 return <Dashboard 
                             user={currentUser} 
                             tasks={tasks} 
                             onSelectCircle={handleSelectCircle}
                             onToggleTask={toggleTask}
+                            onAddTask={handleAddTask}
+                            onStartPomodoro={handleStartPomodoro}
                         />;
         }
     };
@@ -117,42 +130,32 @@ const App: React.FC = () => {
     );
 
     return (
-        <div className="flex h-screen w-full font-sans bg-light-bg dark:bg-dark-bg">
-            <Sidebar activeView={view} onNavigate={navigateTo} />
-            <div className="flex flex-col flex-1 h-screen overflow-hidden">
-                <Header 
-                    user={currentUser}
-                    onOpenProfile={() => setProfileModalOpen(true)}
-                    onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-                />
+        <div className="min-h-screen bg-light-bg dark:bg-dark-bg flex flex-col relative">
+            
+            <NavigationBar activeView={view} onNavigate={navigateTo} />
+            
+            <div className="
+                flex-1 overflow-auto max-w-7xl mx-auto w-full
                 
+                px-4 pt-8 pb-20
+                
+                md:pt-20 md:pb-8 md:px-8
+            ">
                 {isMockMode && (
-                    <div className="bg-yellow-100 dark:bg-yellow-900 text-yellow-800 dark:text-yellow-200 text-center p-2 text-sm">
+                    <div className="bg-yellow-100 dark:bg-yellow-900 text-yellow-800 dark:text-yellow-200 text-center p-2 text-sm rounded-lg mb-4">
                         AI features are in mock mode. No API calls are being made.
                     </div>
                 )}
 
-                <main className="flex-1 overflow-y-auto p-4 md:p-8">
+                <main> 
                     <Suspense fallback={<LoadingSpinner />}>
-                        {renderView()}
+                          {renderView()}
                     </Suspense>
                 </main>
-
-                <BottomNavBar activeView={view} onNavigate={navigateTo} />
             </div>
 
-            <ProfileModal 
-                isOpen={isProfileModalOpen} 
-                onClose={() => setProfileModalOpen(false)}
-                user={currentUser} 
-            />
-            <CommandPalette
-                isOpen={isCommandPaletteOpen}
-                onClose={() => setCommandPaletteOpen(false)}
-                onNavigate={navigateTo}
-            />
+            <BottomNavBar activeView={view} onNavigate={navigateTo} />
         </div>
     );
 };
-
 export default App;

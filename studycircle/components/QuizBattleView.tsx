@@ -10,7 +10,7 @@ interface QuizBattleViewProps {
     user: User;
 }
 
-const QuizLobby: React.FC<{ circle: StudyCircle, user: User, onQuizCreated: (quiz: QuizBattle) => void }> = ({ circle, user, onQuizCreated }) => {
+const QuizLobby: React.FC<{ circle: StudyCircle, user: User, onQuizCreated: (quiz: QuizBattle) => void }> = ({ circle, user: _user, onQuizCreated }) => {
     const [topic, setTopic] = useState('');
     const [count, setCount] = useState(5);
     const [isLoading, setIsLoading] = useState(false);
@@ -63,21 +63,19 @@ const QuizLobby: React.FC<{ circle: StudyCircle, user: User, onQuizCreated: (qui
 
 const QuizInProgress: React.FC<{ quiz: QuizBattle, user: User }> = ({ quiz, user }) => {
     const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-    const [selectedOption, setSelectedOption] = useState<string | null>(null);
+    // selectedOption is not needed because we rely on quiz.participants[user.id] to determine answers
     const question = quiz.questions[currentQuestionIndex];
     const userAnswer = quiz.participants[user.id]?.answers[question.id];
 
     const handleSelect = (option: string) => {
         if (userAnswer) return; 
-        setSelectedOption(option);
         quizBattleService.submitAnswer(quiz.id, user.id, question.id, option);
     };
 
     useEffect(() => {
         const timer = setInterval(() => {
-            if (currentQuestionIndex < quiz.questions.length - 1) {
+                if (currentQuestionIndex < quiz.questions.length - 1) {
                 setCurrentQuestionIndex(i => i + 1);
-                setSelectedOption(null);
             }
         }, 15000); // 15s per question
         return () => clearInterval(timer);
@@ -93,7 +91,6 @@ const QuizInProgress: React.FC<{ quiz: QuizBattle, user: User }> = ({ quiz, user
             </div>
             <div className="space-y-3">
                 {question.options.map(option => {
-                    const isSelected = selectedOption === option;
                     const isCorrect = userAnswer && option === question.correctAnswer;
                     const isIncorrect = userAnswer && userAnswer === option && option !== question.correctAnswer;
                     

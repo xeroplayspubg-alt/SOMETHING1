@@ -1,15 +1,21 @@
-// Fix: Provide full content for geminiService.ts to resolve module not found errors.
-import { GoogleGenAI, GenerateContentResponse, Type } from '@google/genai';
+// geminiService: lightweight frontend proxy to AI backend (mock-friendly)
+
+// Allow using `process.env` in this file without requiring Node type defs in the frontend
+declare const process: any;
+
 import type { User, Task, StudyCircle, Message, StudyFlow, StudyFlowConfig, Flashcard, Note, QuizQuestion, ScreenAnalysis, StudyBuddyProfile } from '../types';
 
-export const isMockMode = process.env.NODE_ENV !== 'production' || !process.env.API_KEY;
+// Use Vite runtime env to decide whether to call the backend AI proxy.
+// To enable: create `.env` in the project root (next to package.json) with:
+// VITE_AI_BACKEND_URL=http://localhost:4000
+// Then restart Vite. When present, the frontend will POST to that URL for AI calls.
+const backendUrl: string | undefined = typeof import.meta !== 'undefined' ? (import.meta as any).env?.VITE_AI_BACKEND_URL : undefined;
 
-const apiKey = process.env.API_KEY;
-if (!apiKey && !isMockMode) {
-  throw new Error('API_KEY environment variable is not set');
-}
+export const isMockMode = !backendUrl;
 
-const ai = isMockMode ? null : new GoogleGenAI({ apiKey });
+// Frontend doesn't initialize server-only SDKs. The backend proxy (if present)
+// will hold the real API key and talk to the provider.
+const ai: any = null;
 
 const mockDelay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -119,15 +125,58 @@ const getAIStudySuggestion = async (user: User, tasks: Task[], circles: StudyCir
         Give me one personalized, actionable, and encouraging study tip (max 30 words) to help me be productive today.
     `;
 
-    const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
-        contents: prompt,
-    });
-    return response.text;
+    // The current setup for Groq proxy does not directly use 'ai.models.generateContent'.
+    // It uses 'callAI' from the backendUrl setup.
+    // For this function, we will temporarily use a direct proxy call if not in mock mode.
+    const base = backendUrl || 'http://localhost:4000';
+    const callAI = async (type: string, payload: any) => {
+        try {
+            const res = await fetch(`${base.replace(/\/$/, '')}/api/ai`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type, payload })
+            });
+            if (!res.ok) throw new Error(`AI proxy returned ${res.status}`);
+            const data = await res.json();
+            return data?.choices?.[0]?.message?.content ?? data?.choices?.[0]?.text ?? '';
+        } catch (err) {
+            console.error('callAI error for study suggestion', err);
+            throw err;
+        }
+    };
+
+    try {
+        const messages = [{ role: 'user', content: prompt }];
+        const content = await callAI('chat', { messages }); // Using 'chat' type for general text generation
+
+        return typeof content === 'string' ? content : JSON.stringify(content);
+    } catch (e) {
+        console.error('Failed to call backend proxy for study suggestion', e);
+        return getMockAIStudySuggestion();
+    }
 };
 
 const findCircles = async (searchTerm: string, circles: StudyCircle[]): Promise<string[]> => {
     if (isMockMode || !ai) return mockFindCircles(searchTerm, circles);
+
+    // This function originally used ai.models.generateContent with config: { responseMimeType: "application/json" }.
+    // With the Groq proxy, we send it as a regular chat message and parse the JSON string.
+    const base = backendUrl || 'http://localhost:4000';
+    const callAI = async (type: string, payload: any) => {
+        try {
+            const res = await fetch(`${base.replace(/\/$/, '')}/api/ai`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type, payload })
+            });
+            if (!res.ok) throw new Error(`AI proxy returned ${res.status}`);
+            const data = await res.json();
+            return data?.choices?.[0]?.message?.content ?? data?.choices?.[0]?.text ?? '';
+        } catch (err) {
+            console.error('callAI error for findCircles', err);
+            throw err;
+        }
+    };
 
     const prompt = `
       You are a search function for a study group app.
@@ -139,22 +188,11 @@ const findCircles = async (searchTerm: string, circles: StudyCircle[]): Promise<
       Return only a JSON array of strings, like ["circle-1", "circle-3"].
     `;
     
-    const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
-        contents: prompt,
-        config: {
-            responseMimeType: "application/json",
-            responseSchema: {
-                type: Type.ARRAY,
-                items: {
-                    type: Type.STRING
-                }
-            }
-        },
-    });
-
     try {
-        const jsonText = response.text.trim();
+        const messages = [{ role: 'user', content: prompt }];
+        const result = await callAI('chat', { messages });
+
+        const jsonText = typeof result === 'string' ? result.trim() : JSON.stringify(result).trim();
         const ids = JSON.parse(jsonText);
         return Array.isArray(ids) ? ids : [];
     } catch (e) {
@@ -164,132 +202,154 @@ const findCircles = async (searchTerm: string, circles: StudyCircle[]): Promise<
 };
 
 const getAIResponse = async (input: string, history: Message[]): Promise<Message> => {
-    if (isMockMode || !ai) return getMockAIResponse(input);
+    // Universal proxy caller helper
+    const base = backendUrl || 'http://localhost:4000';
 
-    const formattedHistory = history.map(msg => ({
-        role: msg.authorId === 'user' ? 'user' : 'model',
-        parts: [{ text: msg.text }]
-    }));
-    
-    const chat = ai.chats.create({
-        model: 'gemini-2.5-flash',
-        history: formattedHistory,
-    });
-    
-    const response: GenerateContentResponse = await chat.sendMessage({ message: input });
-
-    return {
-        id: `ai-${Date.now()}`,
-        authorId: 'ai',
-        text: response.text,
-        timestamp: new Date().toISOString(),
-        type: 'text',
+    const callAI = async (type: string, payload: any) => {
+        try {
+            const res = await fetch(`${base.replace(/\/$/, '')}/api/ai`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type, payload })
+            });
+            if (!res.ok) throw new Error(`AI proxy returned ${res.status}`);
+            const data = await res.json();
+            return data?.choices?.[0]?.message?.content ?? data?.choices?.[0]?.text ?? '';
+        } catch (err) {
+            console.error('callAI error', err);
+            throw err;
+        }
     };
+
+    if (isMockMode) return getMockAIResponse(input);
+
+    try {
+        const formattedHistory = history.map(h => ({ role: h.authorId === 'user' ? 'user' : 'assistant', content: h.text }));
+        const messages = [...formattedHistory, { role: 'user', content: input }];
+        const content = await callAI('chat', { messages });
+
+        return {
+            id: `ai-${Date.now()}`,
+            authorId: 'ai',
+            text: typeof content === 'string' ? content : JSON.stringify(content),
+            timestamp: new Date().toISOString(),
+            type: 'text',
+        };
+    } catch (e) {
+        console.error('Failed to call backend chat proxy', e);
+        return getMockAIResponse(input);
+    }
 };
 
 const generateStudyFlow = async (topic: string, config: StudyFlowConfig): Promise<StudyFlow> => {
-     if (isMockMode || !ai) return mockGenerateStudyFlow(topic, config);
-    
-    const prompt = `
-        Create a detailed study plan for a student preparing for a topic: "${topic}".
-        The plan should span ${config.durationDays} days.
-        For each day, provide a list of tasks. Each task should have:
-        - "title": a concise title for the task.
-        - "description": a brief, one-sentence description of what to do.
-        - "pomodoroSessions": a recommended number of 25-minute study sessions (1-3).
-        - "flashcardTopics": an array of 1-2 keywords for topics to create flashcards for.
-        
-        The response must be a single JSON object with a "title" for the plan and a "tasks" array. Each object in the tasks array represents a task and must have "day", "title", "description", "pomodoroSessions", and "flashcardTopics" fields.
-    `;
-    
-    const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
-        contents: prompt,
-        config: {
-            responseMimeType: "application/json",
-            responseSchema: {
-                type: Type.OBJECT,
-                properties: {
-                    title: { type: Type.STRING },
-                    tasks: {
-                        type: Type.ARRAY,
-                        items: {
-                            type: Type.OBJECT,
-                            properties: {
-                                day: { type: Type.NUMBER },
-                                title: { type: Type.STRING },
-                                description: { type: Type.STRING },
-                                pomodoroSessions: { type: Type.NUMBER },
-                                flashcardTopics: { type: Type.ARRAY, items: { type: Type.STRING } }
-                            },
-                            required: ["day", "title", "description", "pomodoroSessions", "flashcardTopics"]
-                        }
-                    }
-                },
-                required: ["title", "tasks"]
-            }
-        }
-    });
+    if (isMockMode) return mockGenerateStudyFlow(topic, config);
+
+    const base = backendUrl || 'http://localhost:4000';
+    const callAI = async (type: string, payload: any) => {
+        const res = await fetch(`${base.replace(/\/$/, '')}/api/ai`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type, payload })
+        });
+        if (!res.ok) throw new Error(`AI proxy returned ${res.status}`);
+        const data = await res.json();
+        return data?.choices?.[0]?.message?.content ?? data?.choices?.[0]?.text ?? '';
+    };
 
     try {
-        const jsonText = response.text.trim();
-        const parsedFlow = JSON.parse(jsonText);
-        const tasksWithIds = parsedFlow.tasks.map((task: any, index: number) => ({
-            ...task,
-            id: `task-${Date.now()}-${index}`,
-            isCompleted: false,
-        }));
+        const messages = [
+            {
+                role: 'system',
+                content: `You are an expert study planner. Your task is to create a structured study flow.
+                          Always respond with a single JSON object. The JSON should have a 'title' (string) for the study plan
+                          and a 'tasks' (array of objects) field. Each task object in the array must have:
+                          - 'id' (string, unique identifier)
+                          - 'day' (number, representing the day of the study plan)
+                          - 'title' (string, a concise title for the day's task)
+                          - 'description' (string, a brief explanation of the task)
+                          - 'pomodoroSessions' (number, recommended Pomodoro sessions, e.g., 1-4)
+                          - 'flashcardTopics' (array of strings, key topics for flashcards for this day)
+                          Do not include any other text or formatting outside the JSON object.`,
+            },
+            {
+                role: 'user',
+                content: `Create a ${config.durationDays}-day study flow for the topic: "${topic}".`,
+            },
+        ];
 
-        return {
-            id: `flow-${Date.now()}`,
-            title: parsedFlow.title,
-            tasks: tasksWithIds,
-            createdAt: new Date().toISOString(),
-        };
-    } catch (e) {
-        console.error("Failed to parse study flow response:", e);
-        throw new Error("Could not generate the study plan. The AI returned an invalid format.");
+        const result = await callAI('flow', { messages });
+        // Assume the backend returns a JSON string representing the flow; try to parse
+        try {
+            const parsed = typeof result === 'string' ? JSON.parse(result) : result;
+
+            // Minimal normalization and ID generation if missing from AI (though AI should provide them now)
+            const tasks = (parsed.tasks || []).map((t: any, i: number) => ({
+                id: t.id || `task-${Date.now()}-${i}`,
+                day: t.day || (i + 1),
+                title: t.title || `Day ${i + 1}: ${topic} concepts`,
+                description: t.description || `Review and practice ${topic} concepts for day ${i + 1}.`,
+                isCompleted: false, // Always false when generated
+                pomodoroSessions: t.pomodoroSessions || 1,
+                flashcardTopics: t.flashcardTopics || [topic],
+            }));
+
+            return {
+                id: parsed.id || `flow-${Date.now()}`, // AI can provide, or generate fallback
+                title: parsed.title || `Study Plan for ${topic}`,
+                tasks,
+                createdAt: parsed.createdAt || new Date().toISOString(),
+            } as StudyFlow;
+        } catch (parseErr) {
+            console.error('Failed to parse flow from AI response, attempting fallback to mock data:', parseErr, 'AI Response:', result);
+            // As a fallback, return mock flow
+            return mockGenerateStudyFlow(topic, config);
+        }
+    } catch (err) {
+        console.error('generateStudyFlow error, attempting fallback to mock data:', err);
+        return mockGenerateStudyFlow(topic, config);
     }
 };
 
 const generateFlashcards = async (topic: string, count: number): Promise<Flashcard[]> => {
-    if (isMockMode || !ai) return mockGenerateFlashcards(topic, count);
-    
-    const prompt = `
-        Generate ${count} flashcards for the topic "${topic}".
-        Each flashcard should have a "question" and a concise "answer".
-        Return a JSON array of objects, where each object has a "question" and "answer" key.
-    `;
+    if (isMockMode) return mockGenerateFlashcards(topic, count);
 
-    const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
-        contents: prompt,
-        config: {
-            responseMimeType: "application/json",
-            responseSchema: {
-                type: Type.ARRAY,
-                items: {
-                    type: Type.OBJECT,
-                    properties: {
-                        question: { type: Type.STRING },
-                        answer: { type: Type.STRING }
-                    },
-                    required: ["question", "answer"]
-                }
-            }
-        }
-    });
+    const base = backendUrl || 'http://localhost:4000';
+    const callAI = async (type: string, payload: any) => {
+        const res = await fetch(`${base.replace(/\/$/, '')}/api/ai`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type, payload })
+        });
+        if (!res.ok) throw new Error(`AI proxy returned ${res.status}`);
+        const data = await res.json();
+        return data?.choices?.[0]?.message?.content ?? data?.choices?.[0]?.text ?? '';
+    };
 
     try {
-        const jsonText = response.text.trim();
-        const flashcards = JSON.parse(jsonText);
-        return flashcards.map((fc: any, index: number) => ({
-            ...fc,
-            id: `fc-${Date.now()}-${index}`,
-        }));
-    } catch (e) {
-        console.error("Failed to parse flashcards response:", e);
-        throw new Error("Could not generate flashcards. The AI returned an invalid format.");
+        const messages = [
+            {
+                role: 'system',
+                content: `You generate flashcards. Always respond with a JSON array of flashcard objects.
+                          Each flashcard object must have:
+                          - 'id' (string, unique identifier)
+                          - 'question' (string, the question for the flashcard)
+                          - 'answer' (string, the answer to the question)
+                          Do not include any other text or formatting outside the JSON array.`,
+            },
+            { role: 'user', content: `make ${count} flashcards about: ${topic}` }
+        ];
+
+        const result = await callAI('flashcards', { messages });
+        try {
+            const parsed = typeof result === 'string' ? JSON.parse(result) : result;
+            return (parsed || []).map((fc: any, i: number) => ({ id: fc.id || `fc-${Date.now()}-${i}`, question: fc.question || fc.q || '', answer: fc.answer || fc.a || '' }));
+        } catch (parseErr) {
+            console.error('Failed to parse flashcards from AI response, attempting fallback to mock data:', parseErr, 'AI Response:', result);
+            return mockGenerateFlashcards(topic, count);
+        }
+    } catch (err) {
+        console.error('generateFlashcards error, attempting fallback to mock data:', err);
+        return mockGenerateFlashcards(topic, count);
     }
 };
 
@@ -305,51 +365,77 @@ const summarizeNotes = async (notes: Note[]): Promise<string> => {
         ${notesContent}
     `;
 
-    const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
-        contents: prompt,
-    });
-    return response.text;
+    // The current setup for Groq proxy does not directly use 'ai.models.generateContent'.
+    // It uses 'callAI' from the backendUrl setup.
+    const base = backendUrl || 'http://localhost:4000';
+    const callAI = async (type: string, payload: any) => {
+        try {
+            const res = await fetch(`${base.replace(/\/$/, '')}/api/ai`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type, payload })
+            });
+            if (!res.ok) throw new Error(`AI proxy returned ${res.status}`);
+            const data = await res.json();
+            return data?.choices?.[0]?.message?.content ?? data?.choices?.[0]?.text ?? '';
+        } catch (err) {
+            console.error('callAI error for summarizeNotes', err);
+            throw err;
+        }
+    };
+
+    try {
+        const messages = [{ role: 'user', content: prompt }];
+        const content = await callAI('chat', { messages }); // Using 'chat' type for general text generation
+
+        return typeof content === 'string' ? content : JSON.stringify(content);
+    } catch (e) {
+        console.error('Failed to call backend proxy for summarizeNotes', e);
+        return mockSummarizeNotes(notes);
+    }
 };
 
 const generateQuiz = async (topic: string, count: number): Promise<QuizQuestion[]> => {
     if (isMockMode || !ai) return mockGenerateQuiz(topic, count);
 
+    // This function originally used ai.models.generateContent with config: { responseMimeType: "application/json" }.
+    // With the Groq proxy, we send it as a regular chat message and parse the JSON string.
+    const base = backendUrl || 'http://localhost:4000';
+    const callAI = async (type: string, payload: any) => {
+        try {
+            const res = await fetch(`${base.replace(/\/$/, '')}/api/ai`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type, payload })
+            });
+            if (!res.ok) throw new Error(`AI proxy returned ${res.status}`);
+            const data = await res.json();
+            return data?.choices?.[0]?.message?.content ?? data?.choices?.[0]?.text ?? '';
+        } catch (err) {
+            console.error('callAI error for generateQuiz', err);
+            throw err;
+        }
+    };
+
     const prompt = `
       Generate a quiz with ${count} multiple-choice questions about "${topic}".
+      Always respond with a single JSON array of quiz question objects.
       For each question, provide:
+      - "id": A unique string identifier.
       - "question": The question text.
       - "options": An array of 4 strings, one of which is the correct answer.
       - "correctAnswer": The string of the correct answer from the options array.
       - "explanation": A brief explanation of why the answer is correct.
-      Return a JSON array of these question objects.
+      Do not include any other text or formatting outside the JSON array.
     `;
 
-     const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
-        contents: prompt,
-        config: {
-            responseMimeType: "application/json",
-            responseSchema: {
-                type: Type.ARRAY,
-                items: {
-                    type: Type.OBJECT,
-                    properties: {
-                        question: { type: Type.STRING },
-                        options: { type: Type.ARRAY, items: { type: Type.STRING } },
-                        correctAnswer: { type: Type.STRING },
-                        explanation: { type: Type.STRING }
-                    },
-                    required: ["question", "options", "correctAnswer", "explanation"]
-                }
-            }
-        }
-    });
+     try {
+        const messages = [{ role: 'user', content: prompt }];
+        const result = await callAI('chat', { messages });
 
-    try {
-        const jsonText = response.text.trim();
+        const jsonText = typeof result === 'string' ? result.trim() : JSON.stringify(result).trim();
         const questions = JSON.parse(jsonText);
-        return questions.map((q: any, index: number) => ({ ...q, id: `q-${Date.now()}-${index}` }));
+        return questions.map((q: any, index: number) => ({ ...q, id: q.id || `q-${Date.now()}-${index}` }));
     } catch (e) {
         console.error("Failed to parse quiz response:", e);
         throw new Error("Could not generate quiz. The AI returned an invalid format.");
@@ -359,15 +445,12 @@ const generateQuiz = async (topic: string, count: number): Promise<QuizQuestion[
 const analyzeScreen = async (imageDataUrl: string): Promise<ScreenAnalysis> => {
     if (isMockMode || !ai) return mockAnalyzeScreen(imageDataUrl);
 
-    const getBase64FromDataUrl = (dataUrl: string): string => dataUrl.split(',')[1];
+    // With Groq (text-only proxy) we currently fallback to mock behavior for images.
+    console.warn("AnalyzeScreen is currently configured for text-only proxy. Falling back to mock image analysis.");
+    return mockAnalyzeScreen(imageDataUrl);
 
-    const imagePart = {
-        inlineData: {
-            data: getBase64FromDataUrl(imageDataUrl),
-            mimeType: 'image/jpeg',
-        },
-    };
-    
+    /*
+    // Original (Gemini specific) logic if a multi-modal Groq model/proxy becomes available:
     const prompt = `
         Analyze this screenshot from a study session. The user is sharing their screen in a collaborative study group.
         Provide the following in a JSON object:
@@ -402,7 +485,9 @@ const analyzeScreen = async (imageDataUrl: string): Promise<ScreenAnalysis> => {
         console.error("Failed to parse screen analysis response:", e);
         throw new Error("Could not analyze the screen content.");
     }
+    */
 };
+
 
 const recommendStudyBuddies = async (userProfile: StudyBuddyProfile, allProfiles: StudyBuddyProfile[]): Promise<StudyBuddyProfile[]> => {
     if (isMockMode || !ai) {
@@ -417,9 +502,60 @@ const recommendStudyBuddies = async (userProfile: StudyBuddyProfile, allProfiles
             .sort((a, b) => commonSubjects(userProfile, b) - commonSubjects(userProfile, a))
             .slice(0, 5);
     }
-    // In a real scenario, you would construct a detailed prompt for the Gemini API.
-    // For now, we fall back to the mock implementation.
-    return recommendStudyBuddies(userProfile, allProfiles);
+
+    // Adapt to Groq proxy:
+    const base = backendUrl || 'http://localhost:4000';
+    const callAI = async (type: string, payload: any) => {
+        try {
+            const res = await fetch(`${base.replace(/\/$/, '')}/api/ai`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type, payload })
+            });
+            if (!res.ok) throw new Error(`AI proxy returned ${res.status}`);
+            const data = await res.json();
+            return data?.choices?.[0]?.message?.content ?? data?.choices?.[0]?.text ?? '';
+        } catch (err) {
+            console.error('callAI error for recommendStudyBuddies', err);
+            throw err;
+        }
+    };
+
+    const userProfileString = JSON.stringify(userProfile);
+    const allProfilesString = JSON.stringify(allProfiles.map(p => ({ id: p.id, name: p.name, subjects: p.subjects }))); // Simplify for prompt
+
+    const prompt = `
+        You are a study buddy recommendation system.
+        Given a user's profile and a list of all available study buddy profiles, recommend up to 5 best matches.
+        Base your recommendation on shared subjects, study goals, and interests.
+        Return a JSON array of the recommended study buddy profile IDs (strings).
+
+        User Profile:
+        ${userProfileString}
+
+        All Available Profiles:
+        ${allProfilesString}
+
+        Return only a JSON array of strings, like ["profile-a", "profile-c"].
+    `;
+
+    try {
+        const messages = [{ role: 'user', content: prompt }];
+        const result = await callAI('chat', { messages });
+
+        const jsonText = typeof result === 'string' ? result.trim() : JSON.stringify(result).trim();
+        const recommendedIds = JSON.parse(jsonText);
+
+        if (Array.isArray(recommendedIds)) {
+            // Filter and return the full profiles for the recommended IDs
+            return allProfiles.filter(p => recommendedIds.includes(p.id));
+        }
+        console.error("AI returned invalid format for study buddy recommendations:", result);
+        return recommendStudyBuddies(userProfile, allProfiles); // Fallback
+    } catch (err) {
+        console.error('recommendStudyBuddies error:', err);
+        return recommendStudyBuddies(userProfile, allProfiles); // Fallback
+    }
 };
 
 

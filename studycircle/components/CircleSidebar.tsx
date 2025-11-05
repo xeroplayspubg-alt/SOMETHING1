@@ -4,7 +4,6 @@ import { ChatIcon, NotesIcon, MediaIcon, ScreenShareIcon } from './icons';
 const CircleFocusStats = lazy(() => import('./CircleFocusStats'));
 const ActiveMembers = lazy(() => import('./ActiveMembers'));
 
-// Fix: Add 'quiz-battle' to CircleView to match the parent component's state type.
 type CircleView = 'chat' | 'notes' | 'media' | 'screenshare' | 'quiz-battle';
 
 interface CircleSidebarProps {
@@ -23,11 +22,12 @@ const navItems = [
 
 const CircleSidebar: React.FC<CircleSidebarProps> = ({ activeView, onSetView, circleMembers }) => {
     return (
-        <aside className="hidden md:flex flex-col w-64 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 p-4">
-            <Suspense fallback={<div className="h-24 animate-pulse bg-gray-200 dark:bg-gray-700 rounded-xl mb-4"></div>}>
+        // Applied fix: Increased padding to p-6 and added vertical spacing (space-y-6)
+        <aside className="hidden md:flex flex-col w-64 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 p-6 space-y-6">
+            <Suspense fallback={<div className="h-24 animate-pulse bg-gray-200 dark:bg-gray-700 rounded-xl"></div>}>
                 <CircleFocusStats />
             </Suspense>
-            <nav className="space-y-2">
+            <nav className="space-y-1">
                  {navItems.map(item => (
                     <button
                         key={item.view}

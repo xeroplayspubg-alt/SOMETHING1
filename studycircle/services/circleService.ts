@@ -1,5 +1,5 @@
 import type { StudyCircle, Note, StudyFlow, StudyBuddyProfile, BuddyRequest } from '../types';
-import { mockProfiles, currentUserProfile } from '../constants';
+import { mockProfiles } from '../constants';
 
 const mockUsers = Array.from({ length: 20 }, (_, i) => `user-${i + 2}`);
 
@@ -179,8 +179,8 @@ const createPrivateCircle = (userAId: string, userBId: string): Promise<StudyCir
     });
 };
 
-// Fix: Changed 'accept' to 'accepted' to match the BuddyRequest status type.
-const respondToBuddyRequest = (requestId: string, action: 'accepted' | 'decline'): Promise<void> => {
+// Fix: Use 'accepted' | 'declined' to match the BuddyRequest status type.
+const respondToBuddyRequest = (requestId: string, action: 'accepted' | 'declined'): Promise<void> => {
     return new Promise(resolve => {
         setTimeout(async () => {
             let allRequests: BuddyRequest[] = JSON.parse(localStorage.getItem(BUDDY_REQUESTS_KEY) || '[]');

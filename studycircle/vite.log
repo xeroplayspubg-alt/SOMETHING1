@@ -1,0 +1,42 @@
+nohup: ignoring input
+
+> study-circle@1.0.0 dev
+> vite
+
+2:13:56 PM [vite] (client) Re-optimizing dependencies because lockfile has changed
+
+  VITE v7.1.12  ready in 219 ms
+
+  ➜  Local:   http://localhost:3000/
+  ➜  Network: http://10.0.3.0:3000/
+
+warn - Your `content` configuration includes a pattern which looks like it's accidentally matching all of `node_modules` and can cause serious performance issues.
+warn - Pattern: `./**/*.js`
+warn - See our documentation for recommendations:
+warn - https://tailwindcss.com/docs/content-configuration#pattern-recommendations
+3:19:36 PM [vite] (client) hmr update /components/icons.tsx, /index.css?direct
+3:20:56 PM [vite] (client) hmr update /components/Dashboard.tsx, /index.css?direct
+3:39:27 PM [vite] (client) hmr update /components/Dashboard.tsx, /index.css?direct
+3:39:27 PM [vite] Internal server error: Failed to resolve import "./AISuggestion" from "components/Dashboard.tsx". Does the file exist?
+  Plugin: vite:import-analysis
+  File: /workspaces/SOMETHING1/studycircle/components/Dashboard.tsx:8:25
+  4  |  import { circleService } from "../services/circleService";
+  5  |  import { CheckIcon, MachineLearningIcon, QuantumIcon, CalculusIcon, ThreeDotsIcon } from "./icons";
+  6  |  import AISuggestion from "./AISuggestion";
+     |                            ^
+  7  |  import QuickActions from "./QuickActions";
+  8  |  import ProgressOverviewCard from "./ProgressOverviewCard";
+      at TransformPluginContext._formatLog (file:///workspaces/SOMETHING1/studycircle/node_modules/vite/dist/node/chunks/config.js:31106:43)
+      at TransformPluginContext.error (file:///workspaces/SOMETHING1/studycircle/node_modules/vite/dist/node/chunks/config.js:31103:14)
+      at normalizeUrl (file:///workspaces/SOMETHING1/studycircle/node_modules/vite/dist/node/chunks/config.js:29590:18)
+      at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+      at async file:///workspaces/SOMETHING1/studycircle/node_modules/vite/dist/node/chunks/config.js:29648:32
+      at async Promise.all (index 4)
+      at async TransformPluginContext.transform (file:///workspaces/SOMETHING1/studycircle/node_modules/vite/dist/node/chunks/config.js:29616:4)
+      at async EnvironmentPluginContainer.transform (file:///workspaces/SOMETHING1/studycircle/node_modules/vite/dist/node/chunks/config.js:30905:14)
+      at async loadAndTransform (file:///workspaces/SOMETHING1/studycircle/node_modules/vite/dist/node/chunks/config.js:26043:26)
+      at async viteTransformMiddleware (file:///workspaces/SOMETHING1/studycircle/node_modules/vite/dist/node/chunks/config.js:27118:20)
+4:00:30 PM [vite] (client) hmr update /App.tsx
+4:09:11 PM [vite] (client) hmr update /components/icons.tsx, /index.css?direct
+4:09:11 PM [vite] (client) hmr invalidate /components/icons.tsx Could not Fast Refresh (export removed)
+4:09:11 PM [vite] (client) hmr update /components/NavigationBar.tsx, /components/BottomNavBar.tsx, /App.tsx, /components/AIFlashcardGenerator.tsx, /components/AIStudyBuddy.tsx, /components/CirclesView.tsx, /components/StudyFlowView.tsx, /components/StudyBuddyView.tsx, /components/QuickActions.tsx
