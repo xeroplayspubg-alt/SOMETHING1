@@ -1,0 +1,16 @@
+/* Local Tailwind entry (used by Vite + PostCSS). */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-light: #F7FAFC;
+  --bg-dark: #0B1220;
+}
+
+/* Small helpers used by components */
+body { margin: 0; }
+
+/* Add any small global CSS overrides here */
+.bg-light-bg { background-color: var(--bg-light); }
+.dark .bg-dark-bg { background-color: var(--bg-dark); }
